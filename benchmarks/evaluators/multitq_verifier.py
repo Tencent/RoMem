@@ -34,7 +34,13 @@ def verify_answer(
         return False, "no_gold"
 
     # Extract candidate answers from the prediction
-    candidates = _extract_answer(predicted)
+    # An empty normalized string is a substring of every answer.
+    candidates = [c for c in _extract_answer(predicted) if _normalize_entity(c)]
+    gold_answers = [g for g in gold_answers if _normalize_entity(g)]
+    if not candidates:
+        return False, "empty"
+    if not gold_answers:
+        return False, "no_gold"
 
     strategies = [
         ("exact", _match_exact),
