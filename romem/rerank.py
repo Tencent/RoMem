@@ -128,6 +128,9 @@ class DSPyFilter:
                candidate_items: List[Tuple],
                candidate_indices: List[int],
                len_after_rerank: int =None) -> Tuple[List[int], List[Tuple], dict]:
+        if not candidate_items:
+            return [], [], {'confidence': None}
+
         fact_before_filter = {"fact": [list(candidate_item) for candidate_item in candidate_items]}
         try:
             # prediction = self.program(question=query, fact_before_filter=json.dumps(fact_before_filter))
@@ -136,13 +139,16 @@ class DSPyFilter:
         except Exception as e:
             print('exception', e)
             generated_facts = []
+        # Keep the first selection of each candidate before applying the top-k limit.
+        candidate_texts = [str(item) for item in candidate_items]
         result_indices = []
+        seen = set()
         for generated_fact in generated_facts:
-            closest_matched_fact = difflib.get_close_matches(str(generated_fact), [str(i) for i in candidate_items], n=1, cutoff=0.0)[0]
-            try:
-                result_indices.append(candidate_items.index(eval(closest_matched_fact)))
-            except Exception as e:
-                print('result_indices exception', e)
+            match = difflib.get_close_matches(str(generated_fact), candidate_texts, n=1, cutoff=0.0)[0]
+            index = candidate_texts.index(match)
+            if index not in seen:
+                result_indices.append(index)
+                seen.add(index)
 
         sorted_candidate_indices = [candidate_indices[i] for i in result_indices]
         sorted_candidate_items = [candidate_items[i] for i in result_indices]
