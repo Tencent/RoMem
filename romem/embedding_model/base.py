@@ -128,7 +128,7 @@ def make_cache_embed(encode_func, cache_file_name, device):
             }, sort_keys=True, default=str)
             hash_strs.append(hashlib.sha256(key_str.encode("utf-8")).hexdigest())
 
-        missed_prompts = []
+        missing_positions = {}
         lock_file = cache_file_name + ".lock"
 
         with FileLock(lock_file):
@@ -151,17 +151,19 @@ def make_cache_embed(encode_func, cache_file_name, device):
                         emb = np.frombuffer(result[0], dtype=np.float32)
                         embeddings.append(emb)
                     else:
-                        missed_prompts.append(i)
+                        missing_positions.setdefault(hash_str, []).append(i)
                         embeddings.append(None)
 
-        if missed_prompts:
-            # Update kwargs to include only the missed prompts.
+        if missing_positions:
+            # Encode and insert each missing cache key once, even for repeated prompts.
+            missed_prompts = [positions[0] for positions in missing_positions.values()]
             kwargs['prompts'] = [kwargs['prompts'][i] for i in missed_prompts]
             # Call the encoder function (which returns a 2D torch tensor)
             new_embeddings = encode_func(**kwargs)
             # Insert the new embeddings back into the correct positions.
-            for idx, embedding in enumerate(new_embeddings):
-                embeddings[missed_prompts[idx]] = embedding
+            for positions, embedding in zip(missing_positions.values(), new_embeddings):
+                for i in positions:
+                    embeddings[i] = embedding
 
             # Save the new embeddings to the cache.
             with FileLock(lock_file):
